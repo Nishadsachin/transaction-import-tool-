@@ -1,0 +1,222 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Transaction Import Tool API",
+    "version": "1.0.0",
+    "description": "Maker uploads a CSV of transactions; valid rows are stored as PENDING. A Checker (a different user) approves the batch, which moves its transactions to AUTHORIZED. Every upload and approval is written to the audit log."
+  },
+  "servers": [{ "url": "/" }],
+  "tags": [{ "name": "Upload" }, { "name": "Batches" }, { "name": "Audit" }],
+  "paths": {
+    "/upload": {
+      "post": {
+        "tags": ["Upload"],
+        "summary": "Upload a CSV file (Maker)",
+        "description": "CSV header must contain: transaction_id, customer_name, account_number, amount. Valid rows are stored with status PENDING; invalid rows are returned with error reasons.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary", "description": ".csv file, max 2 MB" },
+                  "uploaded_by": { "type": "string", "example": "maker1", "description": "Maker name (defaults to 'maker')" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Batch created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UploadResult" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/batches": {
+      "get": {
+        "tags": ["Batches"],
+        "summary": "List uploaded batches with transaction counts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "batches": { "type": "array", "items": { "$ref": "#/components/schemas/Batch" } } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/batches/{id}": {
+      "get": {
+        "tags": ["Batches"],
+        "summary": "Get a batch with its transactions and rejected rows",
+        "parameters": [{ "$ref": "#/components/parameters/BatchId" }],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "batch": { "$ref": "#/components/schemas/Batch" },
+                    "transactions": { "type": "array", "items": { "$ref": "#/components/schemas/Transaction" } },
+                    "errors": { "type": "array", "items": { "$ref": "#/components/schemas/RowError" } }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/batches/{id}/approve": {
+      "post": {
+        "tags": ["Batches"],
+        "summary": "Approve a batch (Checker)",
+        "description": "Changes all PENDING transactions in the batch to AUTHORIZED. The checker must be a different user from the maker who uploaded the batch.",
+        "parameters": [{ "$ref": "#/components/parameters/BatchId" }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "approved_by": { "type": "string", "example": "checker1" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Batch approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "batch": { "$ref": "#/components/schemas/Batch" },
+                    "authorized_count": { "type": "integer", "example": 8 }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "403": { "description": "Maker tried to approve their own batch", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "Batch already approved or has nothing to approve", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/audit-logs": {
+      "get": {
+        "tags": ["Audit"],
+        "summary": "List audit log entries (newest first)",
+        "parameters": [
+          { "name": "batch_id", "in": "query", "schema": { "type": "integer" }, "description": "Only entries for this batch" },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100, "minimum": 1, "maximum": 500 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "audit_logs": { "type": "array", "items": { "$ref": "#/components/schemas/AuditLog" } } }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "BatchId": { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }
+    },
+    "responses": {
+      "BadRequest": { "description": "Invalid input", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "NotFound": { "description": "Not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": { "error": { "type": "string" }, "details": { "type": "object" } }
+      },
+      "Batch": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "file_name": { "type": "string", "example": "transactions.csv" },
+          "status": { "type": "string", "enum": ["PENDING", "AUTHORIZED", "FAILED"] },
+          "total_rows": { "type": "integer", "example": 13 },
+          "valid_rows": { "type": "integer", "example": 8 },
+          "invalid_rows": { "type": "integer", "example": 5 },
+          "uploaded_by": { "type": "string", "example": "maker1" },
+          "uploaded_at": { "type": "string", "format": "date-time" },
+          "approved_by": { "type": "string", "nullable": true },
+          "approved_at": { "type": "string", "format": "date-time", "nullable": true },
+          "transaction_count": { "type": "integer" },
+          "pending_count": { "type": "integer" },
+          "authorized_count": { "type": "integer" },
+          "total_amount": { "type": "number" }
+        }
+      },
+      "Transaction": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "transaction_id": { "type": "string", "example": "TXN1001" },
+          "customer_name": { "type": "string", "example": "Aarav Sharma" },
+          "account_number": { "type": "string", "example": "1234567890" },
+          "amount": { "type": "number", "example": 1500.5 },
+          "status": { "type": "string", "enum": ["PENDING", "AUTHORIZED"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "authorized_at": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
+      "RowError": {
+        "type": "object",
+        "properties": {
+          "line": { "type": "integer", "description": "Line number in the CSV file (header is line 1)", "example": 4 },
+          "transaction_id": { "type": "string", "nullable": true },
+          "errors": { "type": "array", "items": { "type": "string" }, "example": ["amount must be greater than zero"] }
+        }
+      },
+      "UploadResult": {
+        "type": "object",
+        "properties": {
+          "batch": { "$ref": "#/components/schemas/Batch" },
+          "errors": { "type": "array", "items": { "$ref": "#/components/schemas/RowError" } }
+        }
+      },
+      "AuditLog": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "action": { "type": "string", "enum": ["BATCH_UPLOADED", "BATCH_APPROVED"] },
+          "entity_type": { "type": "string", "example": "BATCH" },
+          "entity_id": { "type": "integer" },
+          "performed_by": { "type": "string" },
+          "details": { "type": "object" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transaction Import Tool</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Transaction Import Tool</h1>
+    <nav><a href="/api-docs" target="_blank">API docs (Swagger)</a></nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Upload CSV <span class="role">Maker</span></h2>
+      <form id="upload-form">
+        <label>Maker name <input id="maker-name" value="maker1" maxlength="50" required></label>
+        <label>CSV file <input id="csv-file" type="file" accept=".csv" required></label>
+        <button type="submit">Upload</button>
+      </form>
+      <p class="hint">Columns: transaction_id, customer_name, account_number, amount</p>
+      <div id="upload-result"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>2. Batches <span class="role checker">Checker</span></h2>
+        <div class="inline">
+          <label>Checker name <input id="checker-name" value="checker1" maxlength="50"></label>
+          <button type="button" class="secondary" id="refresh-batches">Refresh</button>
+        </div>
+      </div>
+      <div id="batch-message"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th><th>File</th><th>Status</th><th>Rows (valid / invalid)</th>
+              <th>Pending</th><th>Authorized</th><th>Total amount</th><th>Uploaded by</th><th>Approved by</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="batches-body"><tr><td colspan="10" class="empty">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="batch-detail" hidden></section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>3. Audit log</h2>
+        <button type="button" class="secondary" id="refresh-audit">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Action</th><th>Batch</th><th>By</th><th>Details</th></tr></thead>
+          <tbody id="audit-body"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
